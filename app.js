@@ -299,42 +299,115 @@
       boton ? el('button', { type: 'button', class: 'btn principal', onclick: function () { formulario = true; pintar(); window.scrollTo(0, 0); } }, boton) : null);
   }
 
+  /** Fotos de esta revisión: solo en memoria (pesan demasiado para guardarlas en el móvil). */
+  var fotosRevision = {};
+
+  /** Foto → JPEG de como mucho 1280 px (pesa poco y se ve bien). Devuelve el dataURL. */
+  function reducirFoto(fichero) {
+    return new Promise(function (ok, mal) {
+      var img = new Image(), url = URL.createObjectURL(fichero);
+      img.onload = function () {
+        var k = Math.min(1, 1280 / Math.max(img.width, img.height));
+        var c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        ok(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('No se ha podido leer la foto.')); };
+      img.src = url;
+    });
+  }
+
+  function campoPregunta(p, val, g, alCambiar) {
+    var control;
+    if (p.tipo === 'numero' || p.tipo === 'texto') {
+      control = p.tipo === 'numero'
+        ? el('input', { id: 'f-' + p.id, type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: p.id === 'peso' ? 'p. ej. 61,5' : '' })
+        : el('textarea', { id: 'f-' + p.id, rows: 3 });
+      control.value = val[p.id] || '';
+      control.addEventListener('input', function () { val[p.id] = control.value; g(); });
+    } else {
+      var ops = p.tipo === 'escala10' ? ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
+        : p.tipo === 'caritas' ? Logica.CARITAS.map(function (c) { return c[0]; }) : p.opciones;
+      var clase = 'f-chips' + (p.tipo === 'escala10' ? ' escala diez' : p.tipo === 'caritas' ? ' caritas' : '');
+      var chips = el('div', { class: clase, role: 'group', 'aria-label': p.texto }, ops.map(function (o) {
+        var on = String(val[p.id] || '') === o;
+        var cara = p.tipo === 'caritas' ? Logica.CARITAS.filter(function (c) { return c[0] === o; })[0][1] : null;
+        return el('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), 'aria-label': o, 'data-v': o, onclick: function () {
+          val[p.id] = String(val[p.id] || '') === o ? '' : o; g();
+          Array.prototype.forEach.call(chips.children, function (b) { var x = b.getAttribute('data-v') === String(val[p.id]); b.className = x ? 'on' : ''; b.setAttribute('aria-pressed', String(x)); });
+          alCambiar();
+        } }, cara ? [el('span', { class: 'cara', 'aria-hidden': 'true' }, cara), el('span', null, o)] : o);
+      }));
+      control = p.tipo === 'escala10' ? el('div', null, chips, el('div', { class: 'f-extremos' }, el('span', null, '1 · ' + p.extremos[0]), el('span', null, '10 · ' + p.extremos[1]))) : chips;
+    }
+    return el('div', { class: 'f-campo', 'data-id': p.id }, el('label', { class: 'f-pregunta', for: 'f-' + p.id }, p.texto),
+      p.ayuda ? el('div', { class: 'f-ayuda' }, p.ayuda) : null, control);
+  }
+
+  /** Título de sección; en la de medidas, la silueta y el vídeo de cómo tomarlas. */
+  function seccionFormulario(p, aj) {
+    var hijos = [el('h3', { class: 'f-seccion' }, p.texto)];
+    if (p.medidas) {
+      hijos.push(el('p', { class: 'f-ayuda' }, 'Con una cinta métrica, por la mañana y sin apretar. Mide siempre en los mismos sitios.'));
+      hijos.push(el('img', { class: 'f-silueta', src: 'img/silueta-' + (aj.sexo === 'hombre' ? 'hombre' : 'mujer') + '.jpg', alt: 'Dónde tomar cada medida', loading: 'lazy' }));
+      if (aj.video) hijos.push(el('a', { class: 'btn f-video', href: aj.video, target: '_blank', rel: 'noopener' }, '▶ Ver cómo tomarte las medidas'));
+    }
+    return el('div', { class: 'f-bloque' }, hijos);
+  }
+
+  /** Las fotos (opcionales): frente, perfil y espalda. */
+  function bloqueFotos() {
+    var caja = el('div', { class: 'f-fotos' });
+    function pintarFotos() {
+      caja.replaceChildren.apply(caja, Logica.VISTAS_FOTO.map(function (v) {
+        var input = el('input', { type: 'file', accept: 'image/*', class: 'oculto', 'aria-label': v[1] });
+        input.addEventListener('change', function () {
+          var f = input.files && input.files[0];
+          if (!f) return;
+          reducirFoto(f).then(function (d) { fotosRevision[v[0]] = d; pintarFotos(); }).catch(function () {});
+        });
+        var hay = fotosRevision[v[0]];
+        return el('div', { class: 'f-foto' },
+          el('label', { class: 'f-foto-caja' + (hay ? ' con' : '') }, input,
+            hay ? el('img', { src: hay, alt: v[1] }) : el('span', { class: 'mas', 'aria-hidden': 'true' }, '+'),
+            el('span', { class: 'f-foto-nombre' }, v[1])),
+          hay ? el('button', { type: 'button', class: 'f-foto-quitar', onclick: function () { delete fotosRevision[v[0]]; pintarFotos(); } }, 'Quitar') : null);
+      }));
+    }
+    pintarFotos();
+    return el('div', { class: 'f-bloque' },
+      el('h3', { class: 'f-seccion' }, 'Tus fotos (si quieres)'),
+      el('p', { class: 'f-ayuda' }, 'Opcional: si no te apetece, no pasa nada. Con ropa ajustada o ropa interior, con buena luz y en el mismo sitio cada vez. Solo las ve tu dietista.'),
+      caja);
+  }
+
   /** El formulario. Lo que escribe se guarda en el móvil al momento (borrador) hasta que lo envía. */
   function pintarFormulario() {
     var cita = leer('cita', null);
     if (!cita) { formulario = false; return pintarMas(); }
+    var aj = Logica.ajustesRevision(cita);
     var kB = 'borrador-' + cita.id, val = leer(kB, {});
     function g() { guardar(kB, val); }
-    var campos = Logica.PREGUNTAS.map(function (p) {
-      var control;
-      if (p.tipo === 'numero' || p.tipo === 'texto') {
-        control = p.tipo === 'numero'
-          ? el('input', { id: 'f-' + p.id, type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'p. ej. 61,5' })
-          : el('textarea', { id: 'f-' + p.id, rows: 3 });
-        control.value = val[p.id] || '';
-        control.addEventListener('input', function () { val[p.id] = control.value; g(); });
-      } else {
-        var ops = p.tipo === 'escala' ? ['1', '2', '3', '4', '5'] : p.opciones;
-        var chips = el('div', { class: 'f-chips' + (p.tipo === 'escala' ? ' escala' : ''), role: 'group', 'aria-label': p.texto }, ops.map(function (o) {
-          var on = String(val[p.id] || '') === o;
-          return el('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), onclick: function () {
-            val[p.id] = String(val[p.id] || '') === o ? '' : o; g();
-            Array.prototype.forEach.call(chips.children, function (b) { var x = b.textContent === String(val[p.id]); b.className = x ? 'on' : ''; b.setAttribute('aria-pressed', String(x)); });
-          } }, o);
-        }));
-        control = p.tipo === 'escala' ? el('div', null, chips, el('div', { class: 'f-extremos' }, el('span', null, '1 · ' + p.extremos[0]), el('span', null, '5 · ' + p.extremos[1]))) : chips;
-      }
-      return el('div', { class: 'f-campo' }, el('label', { class: 'f-pregunta', for: 'f-' + p.id }, p.texto),
-        p.ayuda ? el('div', { class: 'f-ayuda' }, p.ayuda) : null, control);
+    var lista = Logica.preguntas(aj), nodos = [];
+    function mostrar() {
+      nodos.forEach(function (n) { n.nodo.style.display = Logica.visible(n.p, val) ? '' : 'none'; });
+    }
+    var campos = lista.map(function (p) {
+      var nodo = p.tipo === 'seccion' ? seccionFormulario(p, aj) : campoPregunta(p, val, g, mostrar);
+      nodos.push({ p: p, nodo: nodo });
+      return nodo;
     });
-    var estado = el('p', { class: 'f-estado', 'aria-live': 'polite' }, cita.enviada ? 'La enviaste el ' + Logica.fechaCorta(cita.enviada.slice(0, 10)) + '. Si la cambias, envíala de nuevo.' : '');
+    mostrar();
+    var estado = el('p', { class: 'f-estado', 'aria-live': 'polite' }, cita.enviada ? 'La enviaste el ' + Logica.fechaCorta(cita.enviada.slice(0, 10)) + '. Si la cambias, envíala de nuevo' + (aj.fotos ? ' (con las fotos, si quieres que las tenga)' : '') + '.' : '');
     var enviar = el('button', { type: 'button', class: 'btn principal f-enviar' }, cita.enviada ? 'Enviar de nuevo' : 'Enviar a mi dietista');
-    enviar.addEventListener('click', function () { enviarRevision(cita, val, estado, enviar); });
+    enviar.addEventListener('click', function () { enviarRevision(cita, val, estado, enviar, aj); });
     poner($('v-mas'),
       el('button', { type: 'button', class: 'f-volver', onclick: function () { formulario = false; pintar(); window.scrollTo(0, 0); } }, '‹ Volver'),
       el('h2', { class: 'f-titulo' }, 'Mi revisión'),
       el('p', { class: 'intro' }, 'Para tu cita del ' + Logica.fechaLarga(cita.fecha).toLowerCase() + '. Contesta lo que quieras: se guarda en tu móvil hasta que lo envías.'),
-      campos, enviar, estado);
+      campos, aj.fotos ? bloqueFotos() : null, enviar, estado);
   }
 
   function mandarRevision(datos) {
@@ -358,27 +431,35 @@
     window.scrollTo(0, 0);
   }
 
-  function enviarRevision(cita, val, estado, boton) {
-    if (!Logica.hayRespuestas(val)) { estado.textContent = 'Rellena al menos una respuesta.'; return; }
+  function enviarRevision(cita, val, estado, boton, aj) {
+    aj = aj || Logica.ajustesRevision(cita);
+    var fotos = aj.fotos ? fotosRevision : {};
+    if (!Logica.hayRespuestas(val, aj, fotos)) { estado.textContent = 'Rellena al menos una respuesta.'; return; }
     var acceso = leer('acceso', null);
     if (!acceso || !CONFIG.portal) {
       // Dieta de ejemplo (pruebas): no sale del móvil.
       if (CONFIG.pruebas) { marcarEnviada(cita.id, new Date().toISOString()); pintarEnviada(cita, true); }
       return;
     }
-    var datos = { k: acceso.codigo, cita: cita.id, respuestas: Logica.respuestasParaEnviar(val) };
+    var datos = { k: acceso.codigo, cita: cita.id, respuestas: Logica.respuestasParaEnviar(val, aj) };
+    var listaFotos = Object.keys(fotos).map(function (v) { return { vista: v, datos: String(fotos[v]).split(',')[1] || '' }; });
+    if (listaFotos.length) datos.fotos = listaFotos;
     boton.disabled = true; estado.textContent = 'Enviando…';
     mandarRevision(datos).then(function (r) {
       if (r && r.ok) {
         try { localStorage.removeItem('pendiente-envio'); } catch (e) {}
         marcarEnviada(cita.id, r.enviado);
+        fotosRevision = {};
         pintarEnviada(cita);
       } else {
         estado.textContent = ((r && r.mensaje) || 'No se ha podido enviar. Inténtalo dentro de un rato.') + (r && r.detalle ? ' (' + r.detalle + ')' : '');
       }
     }).catch(function () {
-      guardar('pendiente-envio', datos);
-      estado.textContent = 'Sin conexión: está guardada y se enviará sola en cuanto tengas internet y abras la app.';
+      // Las fotos no caben en el móvil: se guarda solo el cuestionario.
+      var sinFotos = Object.assign({}, datos); delete sinFotos.fotos;
+      guardar('pendiente-envio', sinFotos);
+      estado.textContent = 'Sin conexión: está guardada y se enviará sola en cuanto tengas internet y abras la app.' +
+        (datos.fotos ? ' Las fotos no: cuando tengas conexión, vuelve a enviarla con ellas.' : '');
     }).then(function () { boton.disabled = false; });
   }
 
@@ -597,6 +678,9 @@
       .then(function (d) {
         // Cita ficticia en 2 días, para ver «Mi revisión» con la dieta de ejemplo (no sale del móvil).
         if (!leer('cita', null)) { var f = new Date(); f.setDate(f.getDate() + 2); guardar('cita', { id: 'C-PRUEBA', fecha: f.getFullYear() + '-' + ('0' + (f.getMonth() + 1)).slice(-2) + '-' + ('0' + f.getDate()).slice(-2), hora: '10:00', abierta: true, enviada: '' }); }
+        // Pruebas: ?ejemplo&breve → cuestionario breve · &hombre → medidas de hombre · &sinfotos
+        var cp = leer('cita', null);
+        if (cp && cp.id === 'C-PRUEBA') { cp.revision = { modo: /[?&]breve/.test(location.search) ? 'con videollamada' : 'solo cuestionario', sexo: /[?&]hombre/.test(location.search) ? 'hombre' : 'mujer', fotos: !/[?&]sinfotos/.test(location.search), video: 'https://youtube.com/shorts/1a5vZoEcbDs' }; guardar('cita', cp); }
         if (usar(d, 'ejemplo')) { pintar(); presentar(); }
         history.replaceState(null, '', location.pathname + location.hash); })
       .catch(function () { bienvenida('No se ha podido cargar la dieta de ejemplo.'); });

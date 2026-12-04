@@ -204,30 +204,97 @@ var Logica = (function () {
   }
 
   // --- «Mi revisión»: el formulario antes de cada cita ----------------------------------------
-  // Las preguntas (de momento fijas; Denise las revisará). escala: 1-5 con sus extremos.
-  var PREGUNTAS = [
-    { id: 'peso', tipo: 'numero', texto: 'Tu peso (kg)', ayuda: 'Opcional. Mejor en ayunas.' },
-    { id: 'seguido', tipo: 'opciones', texto: '¿Cuánto has seguido el plan?', opciones: ['Casi todo', 'Más o menos la mitad', 'Poco'] },
-    { id: 'energia', tipo: 'escala', texto: 'Energía', extremos: ['Muy poca', 'Mucha'] },
-    { id: 'hambre', tipo: 'escala', texto: 'Hambre entre horas', extremos: ['Nada', 'Mucha'] },
-    { id: 'descanso', tipo: 'escala', texto: 'Descanso', extremos: ['Mal', 'Muy bien'] },
-    { id: 'digestiones', tipo: 'escala', texto: 'Digestiones', extremos: ['Mal', 'Muy bien'] },
-    { id: 'costado', tipo: 'texto', texto: '¿Qué te ha costado más?' },
-    { id: 'funcionado', tipo: 'texto', texto: '¿Qué te ha gustado o te ha funcionado?' },
-    { id: 'preguntas', tipo: 'texto', texto: '¿Algo que quieras cambiar o preguntarme?' }
+  // Decidido con Denise (2026-12). Dos cuestionarios según la clienta (su ficha → «Su revisión»):
+  //   «con videollamada» → BREVE · «solo cuestionario» (o sin elegir) → COMPLETO (sus 12 preguntas).
+  // Después, sus MEDIDAS (mujer u hombre) y, si Denise no lo ha quitado, sus FOTOS (opcionales).
+  // tipo: opciones · texto · numero · caritas (bien/regular/mal) · escala10 · seccion (solo un título).
+  // «si»: la pregunta solo sale si la otra tiene una de esas respuestas.
+  var SI_NO_MEDIAS = ['Sí', 'A medias', 'No'];
+  var CARITAS = [['Bien', '🙂'], ['Regular', '😐'], ['Mal', '🙁']];
+  var PORQUE = { id: 'seguido', en: ['No', 'A medias'] };
+
+  var BREVE = [
+    { id: 'seguido', tipo: 'opciones', texto: '¿Has podido seguir el plan?', opciones: SI_NO_MEDIAS },
+    { id: 'seguido_porque', tipo: 'texto', texto: '¿Por qué?', si: PORQUE },
+    { id: 'sensaciones', tipo: 'texto', texto: '¿Cómo te sientes?', ayuda: 'Tus sensaciones estas semanas, con tus palabras.' },
+    { id: 'energia', tipo: 'caritas', texto: 'Energía' },
+    { id: 'hambre', tipo: 'caritas', texto: 'Hambre', ayuda: '🙂 = la llevas bien, sin pasar hambre.' },
+    { id: 'descanso', tipo: 'caritas', texto: 'Descanso' },
+    { id: 'digestiones', tipo: 'caritas', texto: 'Digestiones' },
+    { id: 'entreno', tipo: 'caritas', texto: 'Entreno' }
   ];
 
-  /** Respuestas del formulario → [[pregunta, respuesta]…] para el portal (las escalas, con su sentido). */
-  function respuestasParaEnviar(valores) {
-    return PREGUNTAS.map(function (p) {
+  var COMPLETO = [
+    { id: 'seguido', tipo: 'opciones', texto: '1. ¿Has seguido al completo la dieta pautada?', opciones: SI_NO_MEDIAS },
+    { id: 'seguido_porque', tipo: 'texto', texto: '¿Por qué?', si: PORQUE },
+    { id: 'fuera_plan', tipo: 'texto', texto: '2. ¿Cuántos días a la semana has hecho comidas fuera del plan?' },
+    { id: 'hambre10', tipo: 'escala10', texto: '3. ¿Cómo ha sido tu sensación de hambre con la dieta?', extremos: ['Nada de hambre', 'Mucha'] },
+    { id: 'ansiedad', tipo: 'texto', texto: '4. ¿Has tenido ansiedad, ganas de picar entre horas o de comer dulce o procesados?' },
+    { id: 'agua', tipo: 'opciones', texto: '5. ¿Has bebido suficiente agua? ¿Llegas al litro y medio?', opciones: ['Sí', 'Algunos días', 'No'] },
+    { id: 'ejercicio', tipo: 'opciones', texto: '6. ¿Has cumplido tus objetivos de ejercicio o entreno semanal?', opciones: SI_NO_MEDIAS },
+    { id: 'descanso_bien', tipo: 'opciones', texto: '7. ¿Has descansado bien por las noches?', opciones: SI_NO_MEDIAS },
+    { id: 'descanso_porque', tipo: 'texto', texto: '¿A qué crees que es debido? (estrés, cafeína, trabajo…)', si: { id: 'descanso_bien', en: ['No', 'A medias'] } },
+    { id: 'energia_texto', tipo: 'texto', texto: '8. ¿Cómo has notado tu energía o cansancio durante el día?' },
+    { id: 'rendimiento', tipo: 'texto', texto: '9. ¿Has notado cambios en los entrenamientos de fuerza o en el rendimiento?' },
+    { id: 'comoda', tipo: 'opciones', texto: '10. ¿Te sientes cómodo/a con la dieta? ¿Se adapta a tu día a día?', opciones: SI_NO_MEDIAS },
+    { id: 'comoda_falla', tipo: 'texto', texto: '¿Dónde sientes que falla?', si: { id: 'comoda', en: ['No', 'A medias'] } },
+    { id: 'gustos', tipo: 'texto', texto: '11. ¿Se adapta a tus gustos? ¿Echas en falta algún alimento, o quitarías alguno que no te guste o no te siente bien?' },
+    { id: 'observaciones', tipo: 'texto', texto: '12. Otras observaciones', ayuda: 'Hinchazón, estreñimiento, gases, ansiedad, motivación… o dudas que tengas.' }
+  ];
+
+  var BASCULA = 'Solo si tienes báscula inteligente o vienes a consulta.';
+  function medidas(sexo) {
+    var m = [{ id: 'peso', tipo: 'numero', texto: 'Peso (kg)', ayuda: 'Mejor en ayunas.' },
+      { id: 'cintura_alta', tipo: 'numero', texto: 'Cintura alta (cm)' },
+      { id: 'cintura_abdomen', tipo: 'numero', texto: 'Cintura abdomen, a la altura del ombligo (cm)' }];
+    if (sexo !== 'hombre') m.push({ id: 'cadera', tipo: 'numero', texto: 'Cadera (cm)' });
+    if (sexo !== 'mujer') m.push({ id: 'pectoral', tipo: 'numero', texto: 'Pectoral (cm)' });
+    return m.concat([{ id: 'brazo', tipo: 'numero', texto: 'Brazo derecho (cm)' },
+      { id: 'pierna', tipo: 'numero', texto: 'Pierna derecha (cm)' },
+      { id: 'gemelo', tipo: 'numero', texto: 'Gemelo (cm)' },
+      { id: 'grasa', tipo: 'numero', texto: '% de grasa', ayuda: BASCULA },
+      { id: 'musculo', tipo: 'numero', texto: 'Masa muscular (kg)', ayuda: BASCULA }]);
+  }
+
+  var VISTAS_FOTO = [['frente', 'De frente'], ['perfil', 'De perfil'], ['espalda', 'De espalda']];
+
+  /** Cómo es SU revisión (lo manda el portal con la cita): { modo, sexo, fotos, video }. */
+  function ajustesRevision(cita) {
+    var r = (cita && cita.revision) || {};
+    return { modo: r.modo === 'con videollamada' ? 'breve' : 'completo', sexo: r.sexo || '', fotos: r.fotos !== false, video: r.video || '' };
+  }
+
+  /** Todas sus preguntas, en orden (con los títulos de sección). */
+  function preguntas(aj) {
+    aj = aj || ajustesRevision(null);
+    return [{ id: 's-cuestionario', tipo: 'seccion', texto: aj.modo === 'breve' ? 'Cómo te ha ido' : 'Cuestionario de valoración' }]
+      .concat(aj.modo === 'breve' ? BREVE : COMPLETO)
+      .concat([{ id: 's-medidas', tipo: 'seccion', texto: 'Tus medidas', medidas: true }], medidas(aj.sexo));
+  }
+
+  /** ¿Se ve esta pregunta con lo que lleva contestado? */
+  function visible(p, valores) {
+    if (!p.si) return true;
+    return p.si.en.indexOf(String(valores[p.si.id] || '')) !== -1;
+  }
+
+  function textoRespuesta(p, v) {
+    if (p.tipo === 'escala10') return v + ' de 10 (1 = ' + p.extremos[0].toLowerCase() + ', 10 = ' + p.extremos[1].toLowerCase() + ')';
+    if (p.tipo === 'caritas') { var c = CARITAS.filter(function (x) { return x[0] === v; })[0]; return c ? c[1] + ' ' + v : v; }
+    return v;
+  }
+
+  /** Respuestas del formulario → [[pregunta, respuesta]…] para el portal. Solo las que se ven. */
+  function respuestasParaEnviar(valores, aj) {
+    return preguntas(aj).filter(function (p) { return p.tipo !== 'seccion' && visible(p, valores); }).map(function (p) {
       var v = valores[p.id] == null ? '' : String(valores[p.id]).trim();
-      if (p.tipo === 'escala' && v) v = v + ' de 5 (1 = ' + p.extremos[0].toLowerCase() + ', 5 = ' + p.extremos[1].toLowerCase() + ')';
-      return [p.texto, v];
+      return [(p.id === 'peso' || /\(cm\)|grasa|muscular/.test(p.texto) ? 'Medida · ' : '') + p.texto, v ? textoRespuesta(p, v) : ''];
     });
   }
 
-  function hayRespuestas(valores) {
-    return PREGUNTAS.some(function (p) { return valores[p.id] != null && String(valores[p.id]).trim(); });
+  function hayRespuestas(valores, aj, fotos) {
+    if (fotos && Object.keys(fotos).length) return true;
+    return preguntas(aj).some(function (p) { return p.tipo !== 'seccion' && visible(p, valores) && valores[p.id] != null && String(valores[p.id]).trim(); });
   }
 
   /** Días que faltan de hoy (Date) a una fecha «AAAA-MM-DD» (0 = hoy, negativo = ya pasó). */
@@ -283,7 +350,8 @@ var Logica = (function () {
     numero: numero, cantidad: cantidad, problema: problema, lunesDe: lunesDe, diaDeLaSemana: diaDeLaSemana,
     fechaCorta: fechaCorta, porOpciones: porOpciones, imprescindibles: imprescindibles, consejos: consejos,
     consejoDelDia: consejoDelDia, presentacion: presentacion,
-    PREGUNTAS: PREGUNTAS, respuestasParaEnviar: respuestasParaEnviar, hayRespuestas: hayRespuestas, diasHasta: diasHasta,
+    preguntas: preguntas, ajustesRevision: ajustesRevision, visible: visible, CARITAS: CARITAS, VISTAS_FOTO: VISTAS_FOTO,
+    respuestasParaEnviar: respuestasParaEnviar, hayRespuestas: hayRespuestas, diasHasta: diasHasta,
     fechaLarga: fechaLarga, avisarRevision: avisarRevision, comidasDelDia: comidasDelDia, semana: semana, compra: compra,
     recomendaciones: recomendaciones, nutricionDelDia: nutricionDelDia
   };
