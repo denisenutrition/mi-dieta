@@ -165,7 +165,20 @@
     return el('article', { class: 'comida' },
       el('div', { class: 'comida-cab' }, el('span', { class: 'nombre' }, c.nombre, opcional(c)), el('span', { class: 'hora' }, c.hora)),
       carril,
-      ops.length > 1 ? el('div', { class: 'pie-opciones' }, puntos, pista) : null);
+      ops.length > 1 ? el('div', { class: 'pie-opciones' }, puntos, pista) : null,
+      bloqueBebida(c.bebidas));
+  }
+
+  /** La bebida de la comida, aparte del plato: su nombre (y las otras que puede tomar); al tocar, lo que lleva. */
+  function bloqueBebida(bs) {
+    if (!bs || !bs.length) return null;
+    return el('details', { class: 'bebida' },
+      el('summary', null, el('span', { class: 'ic', 'aria-hidden': 'true' }, '🥤'), el('span', null, 'Para beber: ', el('b', null, bs[0].nombre),
+        bs.length > 1 ? ' · o ' + bs.slice(1).map(function (p) { return p.nombre; }).join(', o ') : '')),
+      bs.map(function (p) {
+        return el('div', { class: 'beb' }, bs.length > 1 ? el('h4', null, p.nombre) : null, listaIngredientes(p),
+          p.preparacion ? el('p', { class: 'nota-beb' }, p.preparacion) : null);
+      }));
   }
 
   function pintarHoy() {

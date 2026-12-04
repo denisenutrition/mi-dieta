@@ -72,13 +72,14 @@ var Logica = (function () {
     return { id: id, nombre: p.n, preparacion: p.p || '', nut: p.nut || null, ingredientes: p.i.map(function (x) { return ingrediente(j, x); }) };
   }
 
-  /** Las comidas de un día (0 = lunes): [{ nombre, hora, libre, opciones: [plato del día, …alternativas] }]. */
+  /** Las comidas de un día (0 = lunes): [{ nombre, hora, libre, opciones: [plato del día, …alternativas], bebidas: [la de siempre, …otras] }]. */
   function comidasDelDia(j, dia) {
     var d = j.semana[dia] || {};
     return j.comidas.filter(function (c) { return c.d.indexOf(dia) !== -1 && d[c.id]; }).map(function (c) {
       var e = d[c.id];
-      if (e === 'LIBRE') return { id: c.id, nombre: c.n, hora: c.h, opcional: !!c.o, libre: true, opciones: [] };
-      return { id: c.id, nombre: c.n, hora: c.h, opcional: !!c.o, libre: false, opciones: e.map(function (id) { return plato(j, id); }).filter(Boolean) };
+      if (e === 'LIBRE') return { id: c.id, nombre: c.n, hora: c.h, opcional: !!c.o, libre: true, opciones: [], bebidas: [] };
+      return { id: c.id, nombre: c.n, hora: c.h, opcional: !!c.o, libre: false, opciones: e.map(function (id) { return plato(j, id); }).filter(Boolean),
+        bebidas: (c.b || []).map(function (id) { return plato(j, id); }).filter(Boolean) };
     });
   }
 
@@ -92,7 +93,7 @@ var Logica = (function () {
   }
 
   /**
-   * Lista de la compra: los ingredientes de los platos del día de toda la semana (no las
+   * Lista de la compra: los ingredientes de los platos del día y de las bebidas de toda la semana (no las
    * alternativas), sumados por unidad y agrupados por sección del súper.
    * → [{ seccion, items: [{ id, nombre, cantidad }] }]
    */
@@ -106,7 +107,8 @@ var Logica = (function () {
       j.comidas.forEach(function (c) {
         var e = d[c.id];
         if (!e || e === 'LIBRE' || c.d.indexOf(dia) === -1 || !j.platos[e[0]]) return;
-        j.platos[e[0]].i.forEach(function (x) {
+        // El plato del día y la bebida de esa comida (la primera: las demás son alternativas).
+        j.platos[e[0]].i.concat(c.b && j.platos[c.b[0]] ? j.platos[c.b[0]].i : []).forEach(function (x) {
           var a = por[x[0]] || (por[x[0]] = { id: x[0], veces: 0, sumas: {}, sueltas: false, soloOpcional: true });
           a.veces++;
           if (!c.o) a.soloOpcional = false;
@@ -143,7 +145,7 @@ var Logica = (function () {
     j.comidas.forEach(function (c) {
       var e = j.semana[0][c.id];
       if (!e || e === 'LIBRE') return;
-      e.forEach(function (pid) {
+      e.concat(c.b || []).forEach(function (pid) {
         (j.platos[pid] ? j.platos[pid].i : []).forEach(function (x) {
           var a = por[x[0]] || (por[x[0]] = { id: x[0], soloOpcional: true });
           if (!c.o) a.soloOpcional = false;

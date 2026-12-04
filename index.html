@@ -100,6 +100,16 @@ details.prep summary::-webkit-details-marker { display: none; }
 details.prep summary::after { content: " ›"; }
 details.prep[open] summary::after { content: " ⌄"; }
 details.prep p { margin: 6px 0 0; color: var(--muted); }
+/* La bebida de la comida, aparte del plato: una línea; al tocar, lo que lleva. */
+.bebida { border-top: 1px dashed var(--line); padding: 10px 14px 12px; font-size: .92rem; }
+.bebida summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; color: var(--ink, inherit); }
+.bebida summary::-webkit-details-marker { display: none; }
+.bebida summary::after { content: " ›"; color: var(--accent); }
+.bebida[open] summary::after { content: " ⌄"; }
+.bebida .ic { font-size: .95rem; }
+.bebida .beb { margin-top: 8px; }
+.bebida h4 { font-size: .85rem; margin: 8px 0 4px; color: var(--muted); font-weight: 600; }
+.bebida .nota-beb { margin: 6px 0 0; color: var(--muted); font-size: .85rem; }
 .pie-opciones { display: flex; justify-content: space-between; align-items: center; padding: 0 14px 12px; }
 .puntos { display: flex; gap: 0; margin-left: -8px; }
 /* Botón grande para el dedo, punto pequeño a la vista. */
