@@ -175,7 +175,7 @@
     poner($('v-hoy'),
       tarjetaConsejo(),
       el('div', { class: 'titulo-dia' }, el('h2', null, op ? 'Tus opciones' : diaSel === hoyIdx ? 'Hoy, ' + Logica.DIAS[diaSel].toLowerCase() : Logica.DIAS[diaSel]),
-        el('span', null, op ? '' : f.getDate() + ' ' + Logica.MESES[f.getMonth()] + (nut ? ' · ' + nut.kcal + ' kcal' : ''))),
+        el('span', null, op ? '' : f.getDate() + ' ' + Logica.MESES[f.getMonth()] + (nut ? ' · ' + (nut.libres ? '≈ ' : '') + nut.kcal + ' kcal' : ''))),
       comidas.length ? el('div', { class: 'comidas' }, comidas.map(tarjetaComida)) : el('p', { class: 'vacio' }, 'Este día no tiene comidas en tu plan.'),
       el('p', { class: 'nota-cantidades' }, 'Cantidades ' + j.ajustes.cantidades + ', pesadas ' + j.ajustes.pesos + '.',
         el('br'), 'Toca un ingrediente con ⇄ para ver con qué puedes cambiarlo.'),
